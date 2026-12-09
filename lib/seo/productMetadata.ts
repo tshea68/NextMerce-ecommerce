@@ -1,3 +1,4 @@
+import { isProductIndexable } from "./indexEligibility";
 import { shoppingOfferImage } from "@/lib/shopping-offer-image";
 import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
@@ -128,6 +129,7 @@ export async function generateProductMetadata(kind: Kind, slugRaw: string, offer
 
     return {
       title: fallbackTitle,
+      robots: { index: false, follow: true },
       description: `Shop ${fallbackMpn || "appliance parts"} at Appliance Part Geeks.`,
       alternates: { canonical: canonicalUrl },
       openGraph: {
@@ -147,6 +149,7 @@ export async function generateProductMetadata(kind: Kind, slugRaw: string, offer
   return {
     title,
     description,
+    robots: { index: isProductIndexable(kind, row), follow: true },
     alternates: {
       canonical: canonicalUrl,
     },
