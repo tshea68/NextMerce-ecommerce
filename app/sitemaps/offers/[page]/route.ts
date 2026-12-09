@@ -1,3 +1,4 @@
+import { isProductIndexable } from "@/lib/seo/indexEligibility";
 import { createClient } from "@supabase/supabase-js";
 
 const baseUrl = "https://www.appliancepartgeeks.com";
@@ -9,6 +10,9 @@ type OfferRow = {
   mpn: string | null;
   mpn_norm: string | null;
   created_at: string | null;
+  price: number | null;
+  inventory_total: number | null;
+  image_url: string | null;
 };
 
 function xmlEscape(value: string): string {
@@ -76,7 +80,7 @@ export async function GET(
 
   const { data, error } = await supabase
     .from("offers")
-    .select("mpn, mpn_norm, created_at")
+    .select("mpn, mpn_norm, created_at, price, inventory_total, image_url")
     .not("mpn_norm", "is", null)
     .not("mpn_norm", "eq", "")
     .not("mpn", "is", null)
@@ -98,7 +102,8 @@ export async function GET(
 
   for (const offer of (data || []) as OfferRow[]) {
     // Use display/canonical MPN first. This must match product metadata canonicals.
-    const mpn = enc(offer.mpn || offer.mpn_norm);
+    if (!isProductIndexable("offers", offer)) continue;
+    const mpn = enc(offer.mpn_norm);
     if (!mpn) continue;
 
     const url = `${baseUrl}/offers/${mpn}`;
