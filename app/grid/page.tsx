@@ -145,6 +145,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    robots: { index: !q && brands.length <= 1 && partTypes.length === 0 && !asStr(spObj.page) && !asStr(spObj.sort) && !asStr(spObj.per_page) && availability === "all", follow: true },
     alternates: {
       canonical,
     },
