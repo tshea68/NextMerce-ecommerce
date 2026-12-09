@@ -227,7 +227,7 @@ function normalizeFacetsAndTotal(raw: any) {
     appliances: normalizeFacetList(appliancesRaw, ["appliance_type", "appliance", "type"]),
   };
 
-  return { facets, total_count: Number.isFinite(Number(total_count)) ? Number(total_count) : null };
+  return { facets, total_count: total_count !== null && Number.isFinite(total_count) ? total_count : null };
 }
 
 function titleCaseWords(s: string) {
@@ -746,18 +746,28 @@ export async function GET(req: Request) {
 
   if (countOnly) {
     if (wantTotal) {
-      let qCount: any = supabase.from("grid_all").select("rid", { head: true, count: "estimated" as any });
+      // New-only browsing must not count through the combined catalog view.
+      // The same positive-price and availability predicates feed the facet RPC.
+      const newOnly = !searchMode && condition === "new";
+      let qCount: any = newOnly
+        ? supabase.from("parts").select("id", { head: true, count: "estimated" as any }).gt("price", 0)
+        : supabase.from("grid_all").select("rid", { head: true, count: "estimated" as any });
 
       if (!searchMode) {
-        if (condition === "new") qCount = qCount.eq("is_refurb", false);
         if (condition === "refurb") qCount = qCount.eq("is_refurb", true);
 
         if (itemsApplianceType) qCount = qCount.in("appliance_type", itemsApplianceTypeValues);
         if (itemsBrands.length) qCount = qCount.in("brand", expandFilterValues(itemsBrands));
         if (itemsPartTypes.length) qCount = qCount.in("canonical_part_type", expandFilterValues(itemsPartTypes));
 
-        if (availability === "in_stock") qCount = qCount.eq("in_stock", true);
-        if (availability === "orderable") qCount = applyGridAllOrderableOnly(qCount);
+        if (newOnly) {
+          qCount = availability === "in_stock"
+            ? applyPartsInStockOnly(qCount)
+            : qCount.in("availability_rank", [1, 2]);
+        } else {
+          if (availability === "in_stock") qCount = qCount.eq("in_stock", true);
+          if (availability === "orderable") qCount = applyGridAllOrderableOnly(qCount);
+        }
       }
 
       if (q) {
@@ -781,18 +791,28 @@ export async function GET(req: Request) {
 
   if (metaOnly) {
     if (wantTotal) {
-      let qCount: any = supabase.from("grid_all").select("rid", { head: true, count: "estimated" as any });
+      // New-only browsing must not count through the combined catalog view.
+      // The same positive-price and availability predicates feed the facet RPC.
+      const newOnly = !searchMode && condition === "new";
+      let qCount: any = newOnly
+        ? supabase.from("parts").select("id", { head: true, count: "estimated" as any }).gt("price", 0)
+        : supabase.from("grid_all").select("rid", { head: true, count: "estimated" as any });
 
       if (!searchMode) {
-        if (condition === "new") qCount = qCount.eq("is_refurb", false);
         if (condition === "refurb") qCount = qCount.eq("is_refurb", true);
 
         if (itemsApplianceType) qCount = qCount.in("appliance_type", itemsApplianceTypeValues);
         if (itemsBrands.length) qCount = qCount.in("brand", expandFilterValues(itemsBrands));
         if (itemsPartTypes.length) qCount = qCount.in("canonical_part_type", expandFilterValues(itemsPartTypes));
 
-        if (availability === "in_stock") qCount = qCount.eq("in_stock", true);
-        if (availability === "orderable") qCount = applyGridAllOrderableOnly(qCount);
+        if (newOnly) {
+          qCount = availability === "in_stock"
+            ? applyPartsInStockOnly(qCount)
+            : qCount.in("availability_rank", [1, 2]);
+        } else {
+          if (availability === "in_stock") qCount = qCount.eq("in_stock", true);
+          if (availability === "orderable") qCount = applyGridAllOrderableOnly(qCount);
+        }
       }
 
       if (q) {
@@ -1140,7 +1160,7 @@ export async function GET(req: Request) {
       if (itemsPartTypes.length) qb = qb.in("canonical_part_type", expandFilterValues(itemsPartTypes));
 
       if (availability === "in_stock") qb = applyPartsInStockOnly(qb);
-      if (availability === "orderable") qb = applyPartsOrderableOnly(qb);
+      else qb = qb.in("availability_rank", [1, 2]);
     }
 
     if (q) {
