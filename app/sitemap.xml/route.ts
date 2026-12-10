@@ -1,7 +1,8 @@
+import { eligibleCatalogQuery, SITEMAP_PAGE_SIZE } from "@/lib/seo/catalogSitemap";
 import { createClient } from "@supabase/supabase-js";
 
 const baseUrl = "https://www.appliancepartgeeks.com";
-const OFFER_PAGE_SIZE = 5000;
+
 
 export const revalidate = 86400;
 
@@ -39,30 +40,22 @@ function getSupabaseClient() {
 }
 
 export async function GET() {
-  const now = new Date().toISOString();
   const entries: string[] = [
-    sitemapEntry(`${baseUrl}/sitemaps/static`, now),
-    sitemapEntry(`${baseUrl}/sitemaps/grid`, now),
+    sitemapEntry(`${baseUrl}/sitemaps/static`),
+    sitemapEntry(`${baseUrl}/sitemaps/grid`),
   ];
-
   const supabase = getSupabaseClient();
-
-  if (supabase) {
-    const { count, error } = await supabase
-      .from("offers")
-      .select("mpn_norm", { count: "exact", head: true })
-      .not("mpn_norm", "is", null)
-      .not("mpn_norm", "eq", "")
-      .not("mpn", "is", null)
-      .gt("price", 0)
-      .gt("inventory_total", 0);
-
-    if (!error && typeof count === "number" && count > 0) {
-      const pages = Math.ceil(count / OFFER_PAGE_SIZE);
-
-      for (let page = 1; page <= pages; page += 1) {
-        entries.push(sitemapEntry(`${baseUrl}/sitemaps/offers/${page}`, now));
-      }
+  if (!supabase) return new Response("Catalog temporarily unavailable", { status: 503 });
+  const results = await Promise.all((["parts", "offers"] as const).map(async kind => {
+    const { count, error } = await eligibleCatalogQuery(supabase, kind, true);
+    return { kind, count, error };
+  }));
+  if (results.some(({ count, error }) => error || count === null)) {
+    return new Response("Catalog sitemap temporarily unavailable", { status: 503 });
+  }
+  for (const { kind, count } of results) {
+    for (let page = 1; page <= Math.ceil((count ?? 0) / SITEMAP_PAGE_SIZE); page++) {
+      entries.push(sitemapEntry(`${baseUrl}/sitemaps/${kind}/${page}`));
     }
   }
 
