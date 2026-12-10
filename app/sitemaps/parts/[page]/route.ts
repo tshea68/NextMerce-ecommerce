@@ -75,7 +75,7 @@ export async function GET(
     const path = canonicalCatalogPath("parts", row);
     if (!path || seen.has(path)) continue;
     seen.add(path);
-    urls.push(urlEntry(baseUrl + path, typeof row.reliable_snapshot_at === "string" ? row.reliable_snapshot_at : undefined));
+    urls.push(urlEntry(baseUrl + path));
   }
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
