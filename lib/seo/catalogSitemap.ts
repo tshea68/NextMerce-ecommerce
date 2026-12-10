@@ -14,6 +14,7 @@ export function eligibleCatalogQuery(client: any, kind: CatalogKind, count = fal
     .not("mpn", "is", null).neq("mpn", "").gt("price", 0);
   if (kind === "parts") {
     query = query.gte("reliable_snapshot_at", VERIFIED_RELIABLE_SNAPSHOT)
+      .in("availability_rank", [1, 2])
       .or("and(availability_rank.eq.1,stock_status_canon.eq.in stock),and(availability_rank.eq.2,stock_status_canon.in.(backorder,special order))");
   } else {
     query = query.gt("inventory_total", 0);
