@@ -31,12 +31,12 @@ function getSupabaseClient() {
 }
 
 function urlEntry(url: string, lastmod?: string): string {
-  return `  <url>
-    <loc>${xmlEscape(url)}</loc>
-${lastmod ? `    <lastmod>${xmlEscape(lastmod)}</lastmod>\n` : ""}
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
-  </url>`;
+  return [
+    "  <url>",
+    `    <loc>${xmlEscape(url)}</loc>`,
+    lastmod ? `    <lastmod>${xmlEscape(lastmod)}</lastmod>` : "",
+    "  </url>",
+  ].filter(Boolean).join("\n");
 }
 
 async function resolveParams(
@@ -50,9 +50,8 @@ export async function GET(
   context: { params: Promise<{ page: string }> | { page: string } }
 ) {
   const { page: pageRaw } = await resolveParams(context.params);
-  const page = Number.parseInt(pageRaw, 10);
-
-  if (!Number.isFinite(page) || page < 1) {
+  const page = parseSitemapPage(pageRaw);
+  if (page === null) {
     return new Response("Invalid sitemap page", { status: 404 });
   }
 
