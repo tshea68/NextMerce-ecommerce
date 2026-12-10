@@ -1,15 +1,11 @@
+import { canonicalCatalogPath, eligibleCatalogQuery, parseSitemapPage, SITEMAP_PAGE_SIZE } from "@/lib/seo/catalogSitemap";
 import { createClient } from "@supabase/supabase-js";
 
 const baseUrl = "https://www.appliancepartgeeks.com";
-const OFFER_PAGE_SIZE = 5000;
+
 
 export const revalidate = 86400;
 
-type OfferRow = {
-  mpn: string | null;
-  mpn_norm: string | null;
-  created_at: string | null;
-};
 
 function xmlEscape(value: string): string {
   return value
@@ -20,11 +16,6 @@ function xmlEscape(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function enc(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const v = String(value).trim();
-  return v ? encodeURIComponent(v) : null;
-}
 
 function getSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -39,10 +30,10 @@ function getSupabaseClient() {
   });
 }
 
-function urlEntry(url: string, lastmod: string): string {
+function urlEntry(url: string, lastmod?: string): string {
   return `  <url>
     <loc>${xmlEscape(url)}</loc>
-    <lastmod>${xmlEscape(lastmod)}</lastmod>
+${lastmod ? `    <lastmod>${xmlEscape(lastmod)}</lastmod>\n` : ""}
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>`;
@@ -71,41 +62,21 @@ export async function GET(
     return new Response("Supabase env vars missing", { status: 500 });
   }
 
-  const from = (page - 1) * OFFER_PAGE_SIZE;
-  const to = from + OFFER_PAGE_SIZE - 1;
+  const from = (page - 1) * SITEMAP_PAGE_SIZE;
+  const to = from + SITEMAP_PAGE_SIZE - 1;
 
-  const { data, error } = await supabase
-    .from("offers")
-    .select("mpn, mpn_norm, created_at")
-    .not("mpn_norm", "is", null)
-    .not("mpn_norm", "eq", "")
-    .not("mpn", "is", null)
-    .gt("price", 0)
-    .gt("inventory_total", 0)
-    .order("inventory_total", { ascending: false, nullsFirst: false })
-    .order("mpn_norm", { ascending: true, nullsFirst: false })
+  const { data, error } = await eligibleCatalogQuery(supabase, "offers")
+    .order("mpn_norm", { ascending: true })
+    .order("id", { ascending: true })
     .range(from, to);
-
-  if (error) {
-    return new Response(`Sitemap query failed: ${error.message}`, {
-      status: 500,
-    });
-  }
-
+  if (error) return new Response("Catalog sitemap temporarily unavailable", { status: 503 });
   const seen = new Set<string>();
-  const now = new Date().toISOString();
   const urls: string[] = [];
-
-  for (const offer of (data || []) as OfferRow[]) {
-    // Use display/canonical MPN first. This must match product metadata canonicals.
-    const mpn = enc(offer.mpn || offer.mpn_norm);
-    if (!mpn) continue;
-
-    const url = `${baseUrl}/offers/${mpn}`;
-    if (seen.has(url)) continue;
-    seen.add(url);
-
-    urls.push(urlEntry(url, offer.created_at || now));
+  for (const row of (data || []) as Record<string, unknown>[]) {
+    const path = canonicalCatalogPath("offers", row);
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    urls.push(urlEntry(baseUrl + path));
   }
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
