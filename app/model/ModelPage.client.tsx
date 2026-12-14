@@ -251,7 +251,13 @@ function ModelNumberNote({ model }: { model: AnyObj }) {
   );
 }
 
-function ModelPageContent() {
+type InitialModelProps = {
+  initialModelNumber: string;
+  initialModel: AnyObj | null;
+  initialParts: { priced: AnyObj[]; all: AnyObj[] };
+};
+
+function ModelPageContent({ initialModelNumber, initialModel, initialParts }: InitialModelProps) {
   const searchParams = useSearchParams();
   const rawParam = searchParams.get("model") || "";
 
@@ -264,11 +270,8 @@ function ModelPageContent() {
 
   const refurbMode = searchParams.get("refurb") === "1";
 
-  const [model, setModel] = useState<AnyObj | null>(null);
-  const [parts, setParts] = useState<{ priced: AnyObj[]; all: AnyObj[] }>({
-    priced: [],
-    all: [],
-  });
+  const [model, setModel] = useState<AnyObj | null>(initialModel);
+  const [parts, setParts] = useState<{ priced: AnyObj[]; all: AnyObj[] }>(initialParts);
   const [brandLogos, setBrandLogos] = useState<AnyObj[]>([]);
   const [activeExplodedView, setActiveExplodedView] = useState<AnyObj | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -280,7 +283,7 @@ function ModelPageContent() {
   const [refurbSummaryCount, setRefurbSummaryCount] = useState<number | null>(
     null
   );
-  const [refurbSummaryLoading, setRefurbSummaryLoading] = useState(false);
+  const [refurbSummaryLoading, setRefurbSummaryLoading] = useState(Boolean(initialModel));
 
   const lastModelRef = useRef<string | null>(null);
   const didFetchLogosRef = useRef(false);
@@ -309,8 +312,11 @@ function ModelPageContent() {
     if (lastModelRef.current === comboKey) return;
     lastModelRef.current = comboKey;
 
-    setModel(null);
-    setParts({ priced: [], all: [] });
+    // Preserve real server-rendered content while the supplementary offers load.
+    const hasServerModel = Boolean(initialModel) && initialModelNumber === rawParam;
+    const hasServerParts = hasServerModel && (initialParts.all.length > 0 || initialParts.priced.length > 0);
+    if (!hasServerModel) setModel(null);
+    if (!hasServerParts) setParts({ priced: [], all: [] });
     setError(null);
     setBulk({});
     setBulkReady(false);
@@ -394,8 +400,8 @@ function ModelPageContent() {
       }
     };
 
-    fetchModel();
-    fetchParts();
+    if (!hasServerModel) fetchModel();
+    if (!hasServerParts) fetchParts();
     fetchRefurb();
   }, [modelNumber, refurbMode]);
 
@@ -669,7 +675,7 @@ function ModelPageContent() {
                   Available Parts
                 </h3>
 
-                {!bulkReady ? (
+                {!bulkReady && tilesSorted.length === 0 ? (
                   <p className="text-gray-500">Loading…</p>
                 ) : tilesSorted.length === 0 ? (
                   <p className="mb-6 text-gray-500">
@@ -990,10 +996,10 @@ function ModelPageFallback() {
   );
 }
 
-export default function ModelPage() {
+export default function ModelPage(props: InitialModelProps) {
   return (
     <Suspense fallback={<ModelPageFallback />}>
-      <ModelPageContent />
+      <ModelPageContent {...props} />
     </Suspense>
   );
 }

@@ -117,6 +117,7 @@ export async function generateMetadata({
     return {
       title: "Model Parts Lookup",
       description: "Search appliance model diagrams and replacement parts.",
+      robots: { index: false, follow: true },
     };
   }
 
@@ -159,7 +160,12 @@ export default async function ModelPage({
     <>
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={itemListSchema} />
-      <ModelPageClient />
+      <ModelPageClient
+        key={modelNumber}
+        initialModelNumber={modelNumber}
+        initialModel={model}
+        initialParts={parts}
+      />
     </>
   );
 }

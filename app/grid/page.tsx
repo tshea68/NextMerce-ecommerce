@@ -142,9 +142,14 @@ export async function generateMetadata({
 
   const canonical = buildGridCanonical(canonicalParams);
 
+  // Arbitrary internal searches are user tools, not separate search landing pages.
+  // Keep curated category/brand grids crawlable and indexable.
+  const isInternalSearch = Boolean(q || asStr(spObj.mpn).trim() || asStr(spObj.search).trim());
+
   return {
     title,
     description,
+    ...(isInternalSearch ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical,
     },
