@@ -1,12 +1,59 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import PartsExplorer from "@/app/grid/PartsExplorer.client";
 import HomeHeroRebuild from "@/components/home/HomeHeroRebuild";
 import { getHeroLogos } from "@/lib/home/getHeroLogos";
 
-export const metadata = {
-  title: "Appliance Part Geeks",
-  description:
-    "The largest selection of new and refurbished OEM appliance parts anywhere.",
+const SITE_URL = "https://www.appliancepartgeeks.com/";
+const BRAND_NAME = "Appliance Part Geeks";
+const LOGO_URL = "https://djvyjctjcehjyglwjniv.supabase.co/storage/v1/object/public/part_images/logofull2.png";
+const DESCRIPTION =
+  "Shop new and refurbished OEM appliance replacement parts by model number, part number, brand, or appliance type.";
+
+export const metadata: Metadata = {
+  title: "Appliance Part Geeks | New & Refurbished OEM Appliance Parts",
+  description: DESCRIPTION,
+  alternates: { canonical: SITE_URL },
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    siteName: BRAND_NAME,
+    title: "Appliance Part Geeks | New & Refurbished OEM Appliance Parts",
+    description: DESCRIPTION,
+    images: [{ url: LOGO_URL, alt: BRAND_NAME }],
+  },
+};
+
+const homepageStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": SITE_URL + "#website",
+      name: BRAND_NAME,
+      alternateName: "AppliancePartGeeks",
+      url: SITE_URL,
+      publisher: { "@id": SITE_URL + "#organization" },
+    },
+    {
+      "@type": "OnlineStore",
+      "@id": SITE_URL + "#organization",
+      name: BRAND_NAME,
+      alternateName: "AppliancePartGeeks",
+      url: SITE_URL,
+      description: DESCRIPTION,
+      logo: { "@type": "ImageObject", url: LOGO_URL },
+      telephone: "+1-202-882-1699",
+      email: "support@appliancepartgeeks.com",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: "6101 Blair Rd NW Suite C",
+        addressLocality: "Washington",
+        addressRegion: "DC",
+        addressCountry: "US",
+      },
+    },
+  ],
 };
 
 export default async function HomePage({
@@ -19,6 +66,10 @@ export default async function HomePage({
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageStructuredData).replace(/</g, "\\u003c") }}
+      />
       <main className="flex-grow">
         <HomeHeroRebuild heroLogos={heroLogos} />
 
