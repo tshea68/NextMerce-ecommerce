@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { listingIdFromToken, resolveLegacyOffer } from '../lib/legacy-offer.ts';
+import { listingIdFromToken, resolveLegacyOffer, resolveStaleOffer } from '../lib/legacy-offer.ts';
 
 function database({ offers = [], parts = [], listings = [], error = false } = {}) {
   return { from(table) {
@@ -49,3 +49,49 @@ if (process.env.APG_LIVE_READ_TEST === '1') {
     }
   });
 }
+
+function staleDatabase({ exact = [], alternative = [], exactError = null, alternativeError = null } = {}) {
+  const queries = [];
+  const db = { from(table) {
+    const filters = [];
+    queries.push({ table, filters });
+    return {
+      select() { return this; },
+      eq(...args) { filters.push(["eq", ...args]); return this; },
+      gt(...args) { filters.push(["gt", ...args]); return this; },
+      async limit() {
+        return queries.length === 1 ? { data: exact, error: exactError } : { data: alternative, error: alternativeError };
+      }
+    };
+  } };
+  return { db, queries };
+}
+
+test('stale offer redirects only to a currently sellable exact MPN', async () => {
+  const { db, queries } = staleDatabase({ alternative: [{ mpn: '164D8450G002', mpn_norm: '164d8450g002' }] });
+  assert.equal(await resolveStaleOffer('164D8450G002', '175783', db), '/offers/164d8450g002');
+  assert.deepEqual(queries, [
+    { table: 'offers', filters: [['eq', 'mpn_norm', '164d8450g002'], ['eq', 'listing_id', '175783']] },
+    { table: 'offers', filters: [['eq', 'mpn_norm', '164d8450g002'], ['gt', 'inventory_total', 0], ['gt', 'price', 0]] }
+  ]);
+});
+
+test('valid exact offer is preserved without any replacement lookup', async () => {
+  const { db, queries } = staleDatabase({ exact: [{ id: 42 }] });
+  assert.equal(await resolveStaleOffer('164d8450g002', '5080', db), null);
+  assert.equal(queries.length, 1);
+});
+
+test('missing stock, mismatched identity, and database failures never trigger fallback', async () => {
+  for (const data of [
+    {},
+    { alternative: [{ mpn: 'different', mpn_norm: '164d8450g002' }] },
+    { exactError: { message: 'unavailable' } },
+    { alternativeError: { message: 'unavailable' } },
+  ]) {
+    assert.equal(await resolveStaleOffer('164d8450g002', '175783', staleDatabase(data).db), null);
+  }
+  const { db, queries } = staleDatabase({});
+  assert.equal(await resolveStaleOffer('164d8450g002', 'invalid', db), null);
+  assert.equal(queries.length, 0);
+});
