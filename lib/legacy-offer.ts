@@ -51,3 +51,23 @@ export async function resolveLegacyOffer(
   if (explicitId && !/^\d+$/.test(slug) && target !== mpn) return null;
   return `/offers/${target}?offer=${encodeURIComponent(id)}`;
 }
+
+// A stale listing is not a missing part. Keep exact listings untouched and
+// redirect only after a successful lookup verifies another sellable same-MPN row.
+export async function resolveStaleOffer(
+  slug: string,
+  offer: string,
+  db = offerDatabase(),
+): Promise<string | null> {
+  if (!db || !/^[a-z0-9][a-z0-9._-]*$/i.test(slug) || !/^\d{1,40}$/.test(offer)) return null;
+  const mpn = normalizeOfferMpn(slug);
+  const exact = await db.from("offers").select("id")
+    .eq("mpn_norm", mpn).eq("listing_id", offer).limit(1);
+  if (exact.error || !Array.isArray(exact.data) || exact.data.length) return null;
+
+  const alternative = await db.from("offers").select("mpn,mpn_norm")
+    .eq("mpn_norm", mpn).gt("inventory_total", 0).gt("price", 0).limit(1);
+  const row = alternative.data?.[0];
+  if (alternative.error || !row || normalizeOfferMpn(String(row.mpn ?? "")) !== mpn || row.mpn_norm !== mpn) return null;
+  return `/offers/${encodeURIComponent(mpn)}`;
+}

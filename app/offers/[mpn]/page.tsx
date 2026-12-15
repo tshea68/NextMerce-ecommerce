@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { resolveLegacyOffer } from "@/lib/legacy-offer";
+import { resolveLegacyOffer, resolveStaleOffer } from "@/lib/legacy-offer";
 import ProductPageServer from "@/components/ProductPage.server";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { generateProductMetadata } from "@/lib/seo/productMetadata";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +37,12 @@ export default async function OffersByMpnPage({
   if (/^\d+$/.test(mpn)) {
     const target = await resolveLegacyOffer(mpn);
     if (target && target !== `/offers/${mpn}`) permanentRedirect(target);
+  }
+
+  if (offer) {
+    const fallback = await resolveStaleOffer(mpn, offer);
+    // Inventory changes, so do not cache the fallback as a permanent move.
+    if (fallback) redirect(fallback);
   }
 
   return <ProductPageServer kind="offers" slug={mpn} offer={offer} />;
