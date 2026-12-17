@@ -77,6 +77,31 @@ export default function PrivacyPage() {
           .
         </p>
 
+        <SectionBar>Google Ads Keyword Research</SectionBar>
+        <p>
+          Appliance Part Geeks Ads Reporting is an internal tool for planning
+          advertising. If an authorized account administrator connects our Google
+          Ads account, the tool requests aggregate keyword information from the
+          Google Ads API, such as monthly search volumes and estimated bid
+          ranges. We use these figures to evaluate advertising demand and costs.
+          This connection does not create campaigns, change bids, or authorize
+          spending.
+        </p>
+        <p>
+          We may retain aggregate results in private reports for as long as we
+          need them for advertising planning and analysis. Access is limited to
+          authorized team members and service providers that process or host
+          the reports on our behalf. We do not sell data obtained through this
+          connection or share it for anyone else&apos;s advertising.
+        </p>
+        <p>
+          This reporting tool does not send storefront customer contact,
+          order, or browsing data to the Google Ads API. It is separate from
+          the website analytics described above. Our Ads account administrators
+          can revoke the reporting tool&apos;s access by removing its
+          authorization.
+        </p>
+
         <SectionBar>PayPal Transactions</SectionBar>
         <p>
           Payments are processed securely through <strong>PayPal</strong>. We do not
