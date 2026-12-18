@@ -66,3 +66,11 @@
 .results::-webkit-scrollbar-track { background: #f4f4f5; }
 .results::-webkit-scrollbar-thumb { background: #a1a1aa; border-radius: 8px; border: 2px solid #f4f4f5; }
 .details > div > div { border: 0; padding: 0; background: transparent; }
+
+
+.marketSellerSummary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 6px 0 0; }
+.marketSellerSummaryGroup { min-width: 0; padding: 6px 8px; border: 1px solid #dbe4ec; border-radius: 6px; background: #fff; }
+.marketSellerSummaryGroup dt { color: #24384e; font-size: 11px; font-weight: 700; line-height: 1.25; }
+.marketSellerSummaryGroup dd { display: flex; flex-wrap: wrap; gap: 0 9px; margin: 2px 0 0; color: #465467; font-size: 11px; line-height: 1.4; }
+.marketSellerSummaryGroup dd span { white-space: nowrap; }
+.marketSellerSummaryGroup dd strong { color: #101e30; font-size: 14px; font-variant-numeric: tabular-nums; }
