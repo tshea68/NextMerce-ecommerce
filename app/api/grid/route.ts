@@ -1,3 +1,4 @@
+import { readMixedCatalogPage } from "@/lib/grid/mixedCatalogPage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -1043,68 +1044,67 @@ export async function GET(req: Request) {
     });
   }
 
-  if (mix_refurbs > 0 && condition === "both" && isUnboundedBrowse && page === 1) {
-    const takeOffers = Math.min(mix_refurbs, perPage);
-    const takeParts = Math.max(perPage - takeOffers, 0);
-
+  // The normal catalog browse uses the mix already used on the unfiltered
+  // first page. Query both sources independently instead of sorting grid_all.
+  if (!searchMode && condition === "both" && (!sort || sort === "inventory_desc")) {
     const offerCols =
       "id,listing_id,mpn,title,title_display,feed_title,price,image_url,brand,part_type,canonical_part_type,appliance_type,inventory_total,compatible_models,compatible_brands";
-
     const partCols =
       "id,mpn,title,title_display,feed_title,price,image_url,brand,part_type,canonical_part_type,specific_part_type,appliance_type,stock_status_canon,availability_rank,compatible_brands,compatible_models,replaced_by,replaces_previous_parts,reliable_part_url";
-
-    const [offersRes, partsRes] = await Promise.all([
-      (async () => {
-        let qb: any = supabase
-          .from("offers")
-          .select(offerCols)
-          .gt("price", 0)
-          .gt("inventory_total", 0);
-
+    function reader(source: "offers" | "parts", cols: string) {
+      function build(count = false) {
+        let qb = supabase.from(source).select(count ? "id" : cols, count ? { count: "exact", head: true } : {}).gt("price", 0);
         if (itemsApplianceType) qb = qb.in("appliance_type", itemsApplianceTypeValues);
         if (itemsBrands.length) qb = qb.in("brand", expandFilterValues(itemsBrands));
         if (itemsPartTypes.length) qb = qb.in("canonical_part_type", expandFilterValues(itemsPartTypes));
-
-        qb = qb
-          .order("inventory_total", { ascending: false, nullsFirst: false })
-          .order("price", { ascending: false, nullsFirst: false })
-          .limit(takeOffers + 1);
-
+        if (source === "offers" && (isUnboundedBrowse || availability === "in_stock")) {
+          qb = qb.gt("inventory_total", 0);
+        }
+        if (source === "parts" && availability === "in_stock") qb = qb.in("availability_rank", [1, 2]);
+        if (source === "parts" && availability === "orderable") qb = applyPartsOrderableOnly(qb);
         return qb;
-      })(),
-      (async () => {
-        let qb: any = supabase.from("parts").select(partCols).gt("price", 0);
+      }
+      return {
+        async read(offset: number, limit: number): Promise<any[]> {
+          let qb = build();
+          if (source === "offers") qb = qb.order("inventory_total", { ascending: false, nullsFirst: false });
+          const {data, error} = await qb
+            .order("price", { ascending: false, nullsFirst: false })
+            .order("id", { ascending: false, nullsFirst: false })
+            .range(offset, offset + limit - 1)
+            .abortSignal(AbortSignal.timeout(8000));
+          if (error || !Array.isArray(data)) throw new Error(error?.message || "Catalog items unavailable");
+          return data;
+        },
+        async count(): Promise<number> {
+          const {count, error} = await build(true).abortSignal(AbortSignal.timeout(8000));
+          if (error || count == null) throw new Error(error?.message || "Catalog count unavailable");
+          return count;
+        },
+      };
+    }
 
-        if (itemsApplianceType) qb = qb.in("appliance_type", itemsApplianceTypeValues);
-        if (itemsBrands.length) qb = qb.in("brand", expandFilterValues(itemsBrands));
-        if (itemsPartTypes.length) qb = qb.in("canonical_part_type", expandFilterValues(itemsPartTypes));
+    let mixed: Awaited<ReturnType<typeof readMixedCatalogPage<any>>>;
+    try {
+      mixed = await readMixedCatalogPage(
+        reader("offers", offerCols), reader("parts", partCols), page, perPage, mix_refurbs || 10,
+      );
+    } catch (error) {
+      console.warn("[grid] mixed catalog browse unavailable", error);
+      return NextResponse.json({
+        ok: false, error: "The catalog is temporarily slow. Please try again.",
+        items: [], model_cards: [], has_more: false, page, per_page: perPage,
+      }, { status: 503 });
+    }
 
-        if (availability === "in_stock") qb = applyPartsInStockOnly(qb);
-        if (availability === "orderable") qb = applyPartsOrderableOnly(qb);
-
-        qb = qb
-          .order("price", { ascending: false, nullsFirst: false })
-          .order("id", { ascending: false, nullsFirst: false })
-          .limit(takeParts + 1);
-
-        return qb;
-      })(),
-    ]);
-
-    const offersRows = Array.isArray(offersRes?.data) ? offersRes.data : [];
-    const partsRows = Array.isArray(partsRes?.data) ? partsRes.data : [];
-
-    const offersHasMore = offersRows.length > takeOffers;
-    const partsHasMore = partsRows.length > takeParts;
-
-    const mappedOffers = offersRows.slice(0, takeOffers).map((o: any) => mapProductRow(o, "offers"));
-    const mappedParts = partsRows.slice(0, takeParts).map((p: any) => mapProductRow(p, "parts"));
+    const mappedOffers = mixed.offers.map((o: any) => mapProductRow(o, "offers"));
+    const mappedParts = mixed.parts.map((p: any) => mapProductRow(p, "parts"));
 
     let items = sortItems([...mappedOffers, ...mappedParts]);
     items = await enrichGridItems(supabase, items);
     items = groupItemsToCanonicalProducts(items);
 
-    const has_more = offersHasMore || partsHasMore;
+    const has_more = mixed.hasMore;
 
     let page_inventory_total: number | null = null;
     try {
