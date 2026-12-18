@@ -1,3 +1,5 @@
+import { enrichComparisonCounts } from "./enrichComparisonCounts";
+
 function tryJson(v: any) {
   if (typeof v !== "string") return v;
   const s = v.trim();
@@ -73,7 +75,9 @@ function bestRowsByMpn(rows: any[], scorer: (row: any) => number) {
   return out;
 }
 
-export async function enrichProductItemsFromTables(supabase: any, items: any[]) {
+export async function enrichProductItemsFromTables(
+  supabase: any, items: any[], includeComparison = false,
+) {
   if (!Array.isArray(items) || items.length === 0) return items;
 
   const mpns = Array.from(
@@ -83,7 +87,7 @@ export async function enrichProductItemsFromTables(supabase: any, items: any[]) 
   if (!mpns.length) return items;
 
   const partsSelect = `
-    id, mpn, title, title_display, feed_title, brand,
+    id, mpn, price, title, title_display, feed_title, brand,
     part_type, canonical_part_type, specific_part_type,
     appliance_type, stock_status_canon, availability_rank,
     compatible_brands, compatible_models,
@@ -92,7 +96,7 @@ export async function enrichProductItemsFromTables(supabase: any, items: any[]) 
   `;
 
   const offersSelect = `
-    id, mpn, title, title_display, feed_title,
+    id, mpn, price, title, title_display, feed_title,
     brand, part_type, canonical_part_type,
     appliance_type, compatible_brands,
     compatible_models, image_url, inventory_total
@@ -109,7 +113,7 @@ export async function enrichProductItemsFromTables(supabase: any, items: any[]) 
   const bestPartByMpn = bestRowsByMpn(partsRows, scorePartRowForDisplay);
   const bestOfferByMpn = bestRowsByMpn(offersRows, scoreOfferRowForDisplay);
 
-  return items.map((item) => {
+  const enriched = items.map((item) => {
     const mpn = stringVal(item?.mpn);
     if (!mpn) return item;
 
@@ -186,4 +190,16 @@ export async function enrichProductItemsFromTables(supabase: any, items: any[]) 
         null,
     };
   });
+
+  if (!includeComparison) return enriched;
+  // The stock/price fields came back with the display data. Only retry an
+  // individual source with its smaller projection if its display fetch failed.
+  return enrichComparisonCounts(supabase, enriched, {
+    parts: !partsRes?.error && Array.isArray(partsRes?.data) ? partsRes : undefined,
+    offers: !offersRes?.error && Array.isArray(offersRes?.data) ? offersRes : undefined,
+  });
+}
+
+export function enrichGridItems(supabase: any, items: any[]) {
+  return enrichProductItemsFromTables(supabase, items, true);
 }

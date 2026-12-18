@@ -4,8 +4,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
-  enrichProductItemsFromTables,
-  enrichComparisonCounts,
+  enrichGridItems,
   groupItemsToCanonicalProducts,
 } from "@/lib/grid";
 
@@ -991,8 +990,7 @@ export async function GET(req: Request) {
       if (!alreadyIncluded) combined = [exactItem, ...combined];
     }
 
-    combined = await enrichProductItemsFromTables(supabase, combined);
-    combined = await enrichComparisonCounts(supabase, combined);
+    combined = await enrichGridItems(supabase, combined);
     combined = groupItemsToCanonicalProducts(combined);
 
     const pageSlice = combined.slice(from, to + 1);
@@ -1103,8 +1101,7 @@ export async function GET(req: Request) {
     const mappedParts = partsRows.slice(0, takeParts).map((p: any) => mapProductRow(p, "parts"));
 
     let items = sortItems([...mappedOffers, ...mappedParts]);
-    items = await enrichProductItemsFromTables(supabase, items);
-    items = await enrichComparisonCounts(supabase, items);
+    items = await enrichGridItems(supabase, items);
     items = groupItemsToCanonicalProducts(items);
 
     const has_more = offersHasMore || partsHasMore;
@@ -1209,8 +1206,7 @@ export async function GET(req: Request) {
     const has_more = rows.length > perPage;
     const slice = has_more ? rows.slice(0, perPage) : rows;
     let items = slice.map((p: any) => mapProductRow(p, "parts"));
-    items = await enrichProductItemsFromTables(supabase, items);
-    items = await enrichComparisonCounts(supabase, items);
+    items = await enrichGridItems(supabase, items);
     items = groupItemsToCanonicalProducts(items);
 
     return NextResponse.json({
@@ -1257,12 +1253,6 @@ export async function GET(req: Request) {
     "specific_part_type",
   ].join(",");
 
-  const selectColsExtended = [
-    selectColsBase,
-    "brand_logo_url",
-    "total_parts",
-    "priced_parts",
-  ].join(",");
 
   function applyCommonFilters(query: any) {
     query = query.gt("price", 0);
@@ -1320,19 +1310,9 @@ export async function GET(req: Request) {
     return await itemsQ;
   }
 
-  let data: any[] = [];
-  let error: any = null;
-
-  {
-    const r1 = await runGridAll(selectColsExtended);
-    if (!r1.error) {
-      data = Array.isArray(r1.data) ? r1.data : [];
-    } else {
-      const r2 = await runGridAll(selectColsBase);
-      error = r2.error;
-      data = Array.isArray(r2.data) ? r2.data : [];
-    }
-  }
+  // grid_all exposes the base columns only. Do not issue a known-invalid
+  // projection, then make shoppers wait for a second database round trip.
+  const { data, error } = await runGridAll(selectColsBase);
 
   if (error) {
     return NextResponse.json(
@@ -1361,8 +1341,7 @@ export async function GET(req: Request) {
   const rows = Array.isArray(data) ? data : [];
   const has_more = rows.length > perPage;
   let items = has_more ? rows.slice(0, perPage) : rows;
-  items = await enrichProductItemsFromTables(supabase, items);
-  items = await enrichComparisonCounts(supabase, items);
+  items = await enrichGridItems(supabase, items);
   items = groupItemsToCanonicalProducts(items);
 
   let page_inventory_total: number | null = null;
