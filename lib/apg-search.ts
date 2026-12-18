@@ -13,7 +13,7 @@ export type SearchPhase = "local" | "found" | "internet" | "unverified" | "error
 export type SearchEvent =
   | { type: "phase"; phase: SearchPhase }
   | { type: "identity"; identity: SearchIdentity }
-  | { type: "models" | "parts" | "refurb" | "completions"; rows: Record<string, any>[] | string[] };
+  | { type: "models" | "parts" | "refurb" | "completions" | "catalog"; rows: Record<string, any>[] | string[] };
 
 export function plausibleIdentifier(value: string) {
   const raw = value.trim();
@@ -35,17 +35,51 @@ function pause(ms: number, signal: AbortSignal) {
 export async function searchAPG(query: string, base: string, signal: AbortSignal, emit: (event: SearchEvent) => void) {
   const send = (event: SearchEvent) => { if (!signal.aborted) emit(event); };
   const read = async (path: string) => {
-    const response = await fetch(`${base}${path}?q=${encodeURIComponent(query)}`, { cache: "no-store", signal });
+    const response = await fetch(`${base}${path}?q=${encodeURIComponent(query)}`, {
+      cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
     if (!response.ok) throw new Error(`Search returned ${response.status}`);
     return response.json();
   };
   const identifier = plausibleIdentifier(query);
   send({ type: "phase", phase: identifier ? "local" : "browse" });
+  // Bounded same-origin fallback for a complete part-like identifier. A
+  // positive exact listing can render without the separate search service.
+  const catalog = (async () => {
+    if (!identifier || !/^[a-z0-9][a-z0-9._-]+$/i.test(query)) return false;
+    try {
+      await pause(350, signal);
+      const params = new URLSearchParams({
+        q: query, condition: "both", availability: "all", page: "1", per_page: "8",
+      });
+      const response = await fetch(`/api/grid?${params}`, {
+        cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(6500)]),
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (!data.ok || !Array.isArray(data.items)) return false;
+      const key = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (String(data.exact_mpn ?? "").toLowerCase().replace(/[^a-z0-9]/g, "") !== key) return false;
+      const rows = data.items.filter((row: Record<string, any>) =>
+        String(row?.mpn ?? "").toLowerCase().replace(/[^a-z0-9]/g, "") === key &&
+        Number(row.price) > 0 &&
+        (row.is_refurb === true ? Number(row.inventory_total) > 0 : row.in_stock === true && !row.is_nla),
+      );
+      if (!rows.length) return false;
+      send({ type: "catalog", rows });
+      send({ type: "phase", phase: "found" });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
   const primary = async () => {
     if (!identifier) return;
     try {
       let result = await read("/api/search-identity");
       if (result.status === "miss") {
+        if (await catalog || signal.aborted) return;
         send({ type: "phase", phase: "internet" });
         // Avoid external work for intermediate keystrokes. Cleanup aborts this delay.
         await pause(600, signal);
@@ -59,9 +93,9 @@ export async function searchAPG(query: string, base: string, signal: AbortSignal
       if (result.status === "found" && result.identity) {
         send({ type: "identity", identity: result.identity });
         send({ type: "phase", phase: "found" });
-      } else send({ type: "phase", phase: "unverified" });
+      } else if (!(await catalog)) send({ type: "phase", phase: "unverified" });
     } catch {
-      if (!signal.aborted) send({ type: "phase", phase: "error" });
+      if (!(await catalog) && !signal.aborted) send({ type: "phase", phase: "error" });
     }
   };
   const secondary = async (type: "models" | "parts" | "refurb" | "completions", path: string) => {
@@ -74,7 +108,7 @@ export async function searchAPG(query: string, base: string, signal: AbortSignal
     } catch { /* A secondary error never clears a primary identity or another lane. */ }
   };
   // allSettled controls lifecycle only; every lane publishes as soon as it finishes.
-  await Promise.allSettled([primary(), secondary("models", "/api/suggest"),
+  await Promise.allSettled([catalog, primary(), secondary("models", "/api/suggest"),
     secondary("parts", "/api/suggest/parts"), secondary("refurb", "/api/suggest/refurb"),
     ...(/^[a-z0-9-]+$/i.test(query) ? [secondary("completions", "/api/suggest/part-completions")] : [])]);
 }
