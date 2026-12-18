@@ -289,6 +289,7 @@ export default function SearchOverlay({ open, onClose }: Props) {
   const [activeTab, setActiveTab] = useState<"all" | "models" | "products">(
     "all"
   );
+  const [catalog, setCatalog] = useState<AnyItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [models, setModels] = useState<AnyItem[]>([]);
@@ -340,7 +341,7 @@ export default function SearchOverlay({ open, onClose }: Props) {
     const q = query.trim();
     setIdentity(null);
     setPhase("browse");
-    setModels([]); setParts([]); setRefurb([]); setPartCompletions([]);
+    setModels([]); setParts([]); setRefurb([]); setCatalog([]); setPartCompletions([]);
     if (q.length < 2) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
@@ -348,6 +349,7 @@ export default function SearchOverlay({ open, onClose }: Props) {
       void searchAPG(q, API_BASE, controller.signal, event => {
         if (event.type === "phase") { setPhase(event.phase); if (event.phase !== "local") setLoading(false); }
         else if (event.type === "identity") { setIdentity(event.identity); setLoading(false); }
+        else if (event.type === "catalog") setCatalog(event.rows as AnyItem[]);
         else if (event.type === "models") setModels(event.rows as AnyItem[]);
         else if (event.type === "parts") setParts(event.rows as AnyItem[]);
         else if (event.type === "refurb") setRefurb(event.rows as AnyItem[]);
@@ -383,9 +385,10 @@ export default function SearchOverlay({ open, onClose }: Props) {
       models.length > 0 ||
       refurb.length > 0 ||
       parts.length > 0 ||
+      catalog.length > 0 ||
       partCompletions.length > 0
     );
-  }, [identity, models, refurb, parts, partCompletions]);
+  }, [identity, models, refurb, parts, catalog, partCompletions]);
 
   const showEmptyPrompt = query.trim().length < 2 && !loading;
   const showNoResults = query.trim().length >= 2 && !loading && !hasAny;
@@ -394,8 +397,8 @@ export default function SearchOverlay({ open, onClose }: Props) {
   const modelResults = (identity?.kind === "model"
     ? [{ ...identity, model_number: identity.identifier }, ...models.filter(m => normMpnKey(m.model_number) !== normMpnKey(identity.identifier))]
     : models).slice(0, 4);
-  const refurbResults = refurb.slice(0, 8);
-  const newPartResults = parts.slice(0, 8);
+  const refurbResults = [...catalog.filter(row => row.is_refurb === true), ...refurb].slice(0, 8);
+  const newPartResults = [...catalog.filter(row => row.is_refurb !== true), ...parts].slice(0, 8);
   const primaryPart = identity?.kind === "part" ? { ...identity, mpn: identity.identifier, identityOnly: true } : null;
 
   const partOfferGroups = useMemo(
@@ -521,7 +524,7 @@ export default function SearchOverlay({ open, onClose }: Props) {
           <div className="relative min-h-0 flex-1 overflow-y-auto px-6 py-5 pb-8 md:px-10 md:py-6 min-[1200px]:pb-32">
             {phase === "internet" && <div role="status" className="mb-4 text-sm text-gray-600"><p className="font-semibold">Searching the internet… hang tight.</p><p>We’re checking external sources for that part number.</p></div>}
             {phase === "unverified" && <div role="status" className="mb-4 text-sm text-gray-600"><p>We couldn’t verify that number.</p><p>Check the label and try again.</p></div>}
-            {phase === "error" && <p role="status" className="mb-4 text-sm text-gray-600">Search is temporarily unavailable. Please try again.</p>}
+            {phase === "error" && !hasAny && <p role="status" className="mb-4 text-sm text-gray-600">Search is temporarily unavailable. Please try again.</p>}
             {loading && !hasAny ? (
               <div className="flex min-h-[130px] items-center justify-center">
                 <p className="text-[15px] text-gray-500">Searching…</p>
