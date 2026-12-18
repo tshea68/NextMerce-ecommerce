@@ -6,7 +6,11 @@ function isPartInStock(stock_status_canon: any, availability_rank: any) {
   return s.includes("stock") || s.includes("available");
 }
 
-export async function enrichComparisonCounts(supabase: any, items: any[]) {
+export async function enrichComparisonCounts(
+  supabase: any,
+  items: any[],
+  preloaded?: { parts?: any; offers?: any },
+) {
   if (!Array.isArray(items) || items.length === 0) return items;
 
   const mpns = Array.from(
@@ -16,12 +20,12 @@ export async function enrichComparisonCounts(supabase: any, items: any[]) {
   if (!mpns.length) return items;
 
   const [offersRes, partsRes] = await Promise.all([
-    supabase
+    preloaded?.offers ?? supabase
       .from("offers")
       .select("mpn, price, inventory_total")
       .in("mpn", mpns),
 
-    supabase
+    preloaded?.parts ?? supabase
       .from("parts")
       .select("mpn, price, availability_rank, stock_status_canon")
       .in("mpn", mpns),
