@@ -142,3 +142,22 @@ export function hasReportedSellerResult(row: AttemptedSeller) {
   return !row.pending && (!!row.offer || row.state !== "inconclusive" || !!row.check.error || row.check.fetch_ok === false ||
     /found|complete|success|not[ _-]found|failed|failure|error|timeout|timed[ _-]out|blocked|inconclusive|skipped|unsupported|\bok\b/i.test([row.check.search_status, row.check.status].join(" ")));
 }
+
+
+// These are seller counts, not units. A price and stock are independent
+// signals: a seller can show a price for a backordered or unavailable part.
+export function summarizeSellerCounts(rows: AttemptedSeller[]) {
+  const summary = {
+    new: { priced: 0, inStock: 0, reported: 0 },
+    refurb: { priced: 0, inStock: 0, reported: 0 },
+  };
+  for (const row of rows) {
+    if (!hasReportedSellerResult(row)) continue;
+    const counts = summary[row.group];
+    counts.reported++;
+    const price = row.offer?.price;
+    if (typeof price === "number" && Number.isFinite(price) && price > 0) counts.priced++;
+    if (row.state === "stock") counts.inStock++;
+  }
+  return summary;
+}

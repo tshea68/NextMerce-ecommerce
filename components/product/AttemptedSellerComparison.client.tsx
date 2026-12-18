@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import styles from "./ProductOfferLayout.module.css";
 import { delivered, sellerHref } from "./seller-comparison";
-import { buildAttemptedSellers, hasReportedSellerResult, isCheckRunning, type AttemptedPayloads } from "./attempted-sellers";
+import { buildAttemptedSellers, hasReportedSellerResult, isCheckRunning, summarizeSellerCounts, type AttemptedPayloads } from "./attempted-sellers";
 import { sellerPolicies } from "./seller-policies";
 import { useMarketCheckAnalytics } from "./useMarketCheckAnalytics";
 
@@ -158,7 +158,12 @@ export default function AttemptedSellerComparison({ mpn }: { mpn: string }) {
   }, [payloads, received, retainedRows, sourceStates, mpn, loading]);
   const checked = received.filter(hasReportedSellerResult).length;
   const analytics = useMarketCheckAnalytics(mpn, all, loading, metadata);
-  const count = (state: string) => all.filter(row => row.state === state).length;
+  // Use only this check's results, not the previous offers retained on refresh.
+  const sellerCounts = summarizeSellerCounts(received);
+  const countGroups = [
+    ["new", "New OEM", "newMarket"],
+    ["refurb", "Refurbished / Used", "refurbMarket"],
+  ] as const;
   return (
     <aside ref={analytics.blockRef} className={styles.comparison} aria-label="Compare Seller Options" data-sellers-attempted={all.length}>
       <div className={styles.comparisonHeader}>
@@ -171,13 +176,24 @@ export default function AttemptedSellerComparison({ mpn }: { mpn: string }) {
                 <span className="market-check-pulse" aria-hidden="true" />
                 <span className="market-check-message" role="status" aria-live="polite">Checking sellers…</span>
                 <span className="market-check-elapsed" aria-hidden="true">{elapsed.toFixed(1)}s</span>
-              </> : <span className="market-check-message" role="status" aria-live="polite">{count("stock")} in stock · {count("backorder")} backorder · {count("unavailable")} not available · {count("inconclusive")} inconclusive</span>}</div>
-              <div className="market-check-progress" role="status" aria-live="polite" title={errors.join(" ")}>
-                {loading ? (all.length ? `${checked} of ${all.length} sellers checked${SOURCE_KEYS.some(key => sourceStates[key] === "checking" && !currentPayloads[key]) ? " · waiting for seller lists" : ""}` : "Starting seller checks…") : errors.length ? <span aria-label={errors.join(" ")}>Some checks could not be completed.</span> : "\u00a0"}
-              </div>
+              </> : null}</div>
+              {(loading || errors.length > 0) && <div className="market-check-progress" role="status" aria-live="polite" title={errors.join(" ")}>
+                {loading ? (all.length ? `${checked} of ${all.length} sellers checked${SOURCE_KEYS.some(key => sourceStates[key] === "checking" && !currentPayloads[key]) ? " · waiting for seller lists" : ""}` : "Starting seller checks…") : errors.length ? <span aria-label={errors.join(" ")}>Some checks could not be completed.</span> : null}
+              </div>}
             </div>
-            <div className="sherpa-market-value">Who has it. What it costs. What the terms are.</div>
-            <div className="sherpa-market-support">{loading ? "Checking" : "Checked"} multiple sellers for availability, shipping, returns, and delivered cost.</div>
+            <dl className={styles.marketSellerSummary} aria-label="Seller summary by condition">
+              {countGroups.map(([group, label, source]) => {
+                const counts = sellerCounts[group];
+                const showCounts = counts.reported > 0 || (!loading && sourceStates[source] === "complete");
+                return <div key={group} className={styles.marketSellerSummaryGroup}>
+                  <dt>{label}</dt>
+                  <dd>{showCounts ? <>
+                    <span><strong>{counts.priced}</strong> priced</span>
+                    <span><strong>{counts.inStock}</strong> in stock</span>
+                  </> : <span>{loading ? "Checking…" : "Not verified"}</span>}</dd>
+                </div>;
+              })}
+            </dl>
             <div className="sherpa-market-link"><a href="https://part-sherpa.com/" onClick={() => analytics.brandClick("text")} onAuxClick={event => { if (event.button === 1) analytics.brandClick("text"); }}>Visit Part Sherpa →</a></div>
           </div>
         </div>
