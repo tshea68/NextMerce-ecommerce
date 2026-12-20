@@ -17,12 +17,18 @@ export async function GET(request: Request) {
   if (!url || !credential) return Response.json({ replacements: [] }, { status: 503 });
 
   const db = createClient(url, credential, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await db.from("parts").select("mpn_normalized,replaces_previous_parts")
+  const { data, error } = await db.from("parts").select("mpn_normalized,replaces_previous_parts,title,title_display,image_url")
     .in("mpn_normalized", candidates).abortSignal(AbortSignal.timeout(2200));
   if (error) return Response.json({ replacements: [] }, { status: 503 });
 
-  const replacements = [...new Set((data || [])
-    .filter(row => includesPartNumber(row.replaces_previous_parts, searched))
-    .map(row => row.mpn_normalized))];
-  return Response.json({ replacements });
+  const details: Record<string, { title: string | null; image_url: string | null }> = {};
+  for (const row of data || []) {
+    if (!candidates.includes(row.mpn_normalized) || !includesPartNumber(row.replaces_previous_parts, searched)) continue;
+    const previous = details[row.mpn_normalized];
+    details[row.mpn_normalized] = {
+      title: previous?.title || row.title_display || row.title || null,
+      image_url: previous?.image_url || row.image_url || null,
+    };
+  }
+  return Response.json({ replacements: Object.keys(details), details });
 }

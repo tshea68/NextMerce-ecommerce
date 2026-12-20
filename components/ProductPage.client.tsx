@@ -589,7 +589,7 @@ export default function ProductPageClient({ vm }: { vm: ProductVM }) {
                     {conditionLabel}: <span className="font-bold">{title}</span>
                   </h1>
                   {vm.replaces_requested_mpn && (
-                    <p className="mt-1 text-sm text-blue-50">Replaces the part you searched for: <strong>{vm.replaces_requested_mpn}</strong>.</p>
+                    <p className="mt-1 text-sm text-blue-50">Verified replacement: <strong>{mpn}</strong> can be used in place of <strong>{vm.replaces_requested_mpn}</strong>.</p>
                   )}
 
                   <div className="mt-1.5 text-xs font-medium leading-5 text-white/85">
