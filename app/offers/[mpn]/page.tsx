@@ -14,7 +14,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: MaybePromise<{ mpn: string }>;
-  searchParams: MaybePromise<{ offer?: string | string[] }>;
+  searchParams: MaybePromise<{ offer?: string | string[]; replaces?: string | string[] }>;
 }): Promise<Metadata> {
   const { mpn } = await params;
   const query = await searchParams;
@@ -26,7 +26,7 @@ export default async function OffersByMpnPage({
   searchParams,
 }: {
   params: MaybePromise<{ mpn: string }>;
-  searchParams: MaybePromise<{ offer?: string | string[] }>;
+  searchParams: MaybePromise<{ offer?: string | string[]; replaces?: string | string[] }>;
 }) {
   const { mpn } = await params;
 
@@ -45,5 +45,5 @@ export default async function OffersByMpnPage({
     if (fallback) redirect(fallback);
   }
 
-  return <ProductPageServer kind="offers" slug={mpn} offer={offer} />;
+  return <ProductPageServer kind="offers" slug={mpn} offer={offer} requestedMpn={typeof query.replaces === "string" ? query.replaces : undefined} />;
 }

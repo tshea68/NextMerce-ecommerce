@@ -1,3 +1,4 @@
+import { includesPartNumber, partNumberKey, plausibleIdentifier } from "@/lib/apg-search";
 import { shoppingOfferImage } from "@/lib/shopping-offer-image";
 import { oemAvailability } from "@/lib/oem-availability";
 import { notFound } from "next/navigation";
@@ -228,7 +229,7 @@ async function fetchCompatibleBrandMap(rawValues: string[]) {
   return map;
 }
 
-export default async function ProductPageServer(props: { kind: Kind; slug: string; offer?: string }) {
+export default async function ProductPageServer(props: { kind: Kind; slug: string; offer?: string; requestedMpn?: string }) {
   const primary = await fetchPrimary(props.kind, props.slug, props.offer);
   if (!primary) notFound();
 
@@ -386,6 +387,10 @@ export default async function ProductPageServer(props: { kind: Kind; slug: strin
 
     replaces_previous_parts: detailFields.replaces_previous_parts,
     replaced_by: detailFields.replaced_by,
+    replaces_requested_mpn: props.requestedMpn && plausibleIdentifier(props.requestedMpn) &&
+      partNumberKey(props.requestedMpn) !== partNumberKey(displayMpn) &&
+      includesPartNumber(detailFields.replaces_previous_parts, props.requestedMpn)
+      ? props.requestedMpn : null,
 
     weight: null,
     dimensions: null,

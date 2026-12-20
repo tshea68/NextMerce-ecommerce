@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, ArrowRight } from "lucide-react";
 import SearchOverlay from "@/components/search/SearchOverlay";
 import type { HeroLogo } from "@/lib/home/getHeroLogos";
 
@@ -163,7 +162,6 @@ export default function HomeHeroRebuild({
 }: {
   heroLogos: HeroLogo[];
 }) {
-  const [searchOpen, setSearchOpen] = useState(false);
 
   return (
     <>
@@ -182,28 +180,7 @@ export default function HomeHeroRebuild({
               catalogs online.
             </p>
 
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="mt-4 flex w-full items-center justify-between gap-4 rounded-2xl border-2 border-slate-950 bg-white px-4 py-3 text-left shadow-[0_10px_24px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] focus:outline-none focus:ring-4 focus:ring-orange-300 sm:max-w-[520px]"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white">
-                  <Search className="h-5 w-5" />
-                </span>
-
-                <span className="min-w-0">
-                  <span className="block text-[11px] font-black uppercase tracking-[0.14em] text-slate-500">
-                    Search parts
-                  </span>
-                  <span className="block truncate text-[15px] font-black text-slate-950 sm:text-base text-slate-500 whitespace-normal leading-tight">
-                    Enter your part or model number
-                  </span>
-                </span>
-              </span>
-
-              <ArrowRight className="h-5 w-5 shrink-0 text-orange-600" />
-            </button>
+            <div className="relative z-30 mt-4 sm:max-w-[520px]"><SearchOverlay /></div>
 
             <div className="relative z-20 mt-3 grid max-w-[760px] grid-cols-1 gap-2 lg:grid-cols-2">
               <ProofCard title="Catalog Data">
@@ -250,7 +227,6 @@ export default function HomeHeroRebuild({
         </div>
       </section>
 
-      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }
