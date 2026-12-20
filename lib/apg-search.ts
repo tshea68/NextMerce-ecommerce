@@ -121,3 +121,12 @@ export function identityTitle(identity: SearchIdentity) {
   }
   return [identity.brand, identity.identifier, appliance, title].filter(Boolean).join(" ");
 }
+
+export function partNumberKey(value: unknown) {
+  return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export function includesPartNumber(values: unknown, mpn: string) {
+  const key = partNumberKey(mpn);
+  return !!key && Array.isArray(values) && values.some(value => typeof value === "string" && partNumberKey(value) === key);
+}

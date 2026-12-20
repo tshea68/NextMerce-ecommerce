@@ -2,88 +2,28 @@
 
 import Link from "next/link";
 import CartWidget from "@/components/cart/CartWidget.client";
-import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useCart } from "@/context/CartContext";
 import HeaderMenu from "@/components/site/HeaderMenu";
 import SearchOverlay from "@/components/search/SearchOverlay";
 import TopBar from "@/components/site/TopBar";
 
 export default function Header() {
-  const { cartItems } = useCart();
-  const [searchOpen, setSearchOpen] = useState(false);
-
-  const cartCount = useMemo(() => {
-    return (cartItems || []).reduce((sum: number, item: any) => {
-      const qty = Number(item?.qty ?? item?.quantity ?? 1);
-      return sum + (Number.isFinite(qty) ? qty : 1);
-    }, 0);
-  }, [cartItems]);
-
-  return (
-    <>
-      <TopBar />
-<header className="border-b border-black/10 bg-white text-black shadow-sm">
-        <div className="mx-auto w-full max-w-[1700px] px-3 sm:px-4">
-          <div className="flex min-h-[104px] items-center justify-between gap-2 py-4 xl:min-h-[144px] xl:gap-4 xl:py-5">
-            <Link href="/" className="min-w-0 flex-1 xl:flex-none xl:shrink-0">
-              <img
-                src="https://djvyjctjcehjyglwjniv.supabase.co/storage/v1/object/public/part_images/logofull2.png"
-                alt="Appliance Part Geeks"
-                className="h-[82px] max-w-full object-contain xl:h-[100px]"
-              />
-            </Link>
-
-            <div className="hidden flex-1 xl:flex flex-col items-start justify-center gap-5 pl-6">
-              <HeaderMenu />
-
-              <div className="w-full pb-1">
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen(true)}
-                  className="group flex h-14 w-full max-w-[960px] items-center rounded-2xl border-2 border-black/25 bg-white px-5 text-left shadow-md transition-all duration-200 hover:border-black/45 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500/25"
-                >
-                  <Search className="mr-3 h-5 w-5 shrink-0 text-black/65 transition-colors duration-200 group-hover:text-blue-700" />
-
-                  <span className="truncate text-[15px] font-medium text-black/70">
-                    Search by model number, part number (MPN), brand, or appliance type
-                  </span>
-
-                  <span className="ml-auto hidden items-center rounded-full border border-blue-300 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 xl:inline-flex">
-                    Search
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <div className="hidden xl:flex shrink-0">
-              <CartWidget variant="header" />
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2 xl:hidden">
-              <CartWidget variant="compact" />
-
-              <HeaderMenu />
-            </div>
-          </div>
-
-          <div className="pb-3 xl:hidden">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-black/20 bg-white px-3 py-2.5 text-left text-sm font-semibold text-black shadow-sm transition active:bg-black/[0.03]"
-              aria-label="Open search"
-            >
-              <Search className="h-4 w-4 shrink-0 text-[#06254a]" />
-              <span className="min-w-0 flex-1 leading-tight text-slate-600">
-                Search by part or model number
-              </span>
-            </button>
-          </div>
+  return <>
+    <TopBar />
+    <header className="relative z-[95] border-b border-black/10 bg-white text-black shadow-sm">
+      <div className="mx-auto grid w-full max-w-[1700px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4 xl:min-h-[144px] xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:grid-rows-2 xl:gap-x-6 xl:py-4">
+        <Link href="/" className="col-start-1 row-start-1 min-w-0 xl:row-span-2">
+          <img src="https://djvyjctjcehjyglwjniv.supabase.co/storage/v1/object/public/part_images/logofull2.png"
+            alt="Appliance Part Geeks" className="h-[82px] max-w-full object-contain xl:h-[100px]" />
+        </Link>
+        <div className="hidden xl:col-start-2 xl:row-start-1 xl:flex"><HeaderMenu /></div>
+        <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 xl:col-start-3 xl:row-span-2">
+          <div className="hidden xl:flex"><CartWidget variant="header" /></div>
+          <div className="flex items-center gap-2 xl:hidden"><CartWidget variant="compact" /><HeaderMenu /></div>
         </div>
-      </header>
-
-      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
-    </>
-  );
+        <div className="col-span-2 row-start-2 w-full max-w-[960px] xl:col-span-1 xl:col-start-2">
+          <SearchOverlay />
+        </div>
+      </div>
+    </header>
+  </>;
 }

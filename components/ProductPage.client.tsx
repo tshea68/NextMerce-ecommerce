@@ -43,6 +43,7 @@ export type ProductVM = {
   compatible_models_count?: number | null;
   compatible_brands?: string | string[] | null;
 
+  replaces_requested_mpn?: string | null;
   replaces_previous_parts?: string[] | string | null;
   replaced_by?: string | null;
 
@@ -587,6 +588,9 @@ export default function ProductPageClient({ vm }: { vm: ProductVM }) {
                   <h1 className="max-w-4xl text-base font-extrabold leading-snug tracking-tight sm:text-lg">
                     {conditionLabel}: <span className="font-bold">{title}</span>
                   </h1>
+                  {vm.replaces_requested_mpn && (
+                    <p className="mt-1 text-sm text-blue-50">Replaces the part you searched for: <strong>{vm.replaces_requested_mpn}</strong>.</p>
+                  )}
 
                   <div className="mt-1.5 text-xs font-medium leading-5 text-white/85">
                     {statusDetail}

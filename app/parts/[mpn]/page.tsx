@@ -19,12 +19,15 @@ export async function generateMetadata({
 
 export default async function PartsByMpnPage({
   params,
+  searchParams,
 }: {
   params: MaybePromise<{ mpn: string }>;
+  searchParams: MaybePromise<{ replaces?: string | string[] }>;
 }) {
   const { mpn } = await params;
 
   if (!mpn) notFound();
 
-  return <ProductPageServer kind="parts" slug={mpn} />;
+  const query = await searchParams;
+  return <ProductPageServer kind="parts" slug={mpn} requestedMpn={typeof query.replaces === "string" ? query.replaces : undefined} />;
 }
