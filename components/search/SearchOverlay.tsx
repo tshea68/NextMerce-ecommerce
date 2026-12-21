@@ -134,13 +134,22 @@ export default function SearchOverlay() {
   const modelRows = [...new Map(
     [...(identity?.kind === "model" ? [{ ...identity, model_number: identity.identifier }] : []), ...models]
       .filter(m => modelNumber(m)).map(m => [partNumberKey(modelNumber(m)), m] as const).reverse()
-  ).values()].reverse().slice(0, 4);
+  ).values()].reverse().sort((a, b) => {
+    const rank = (row: Row) => {
+      const number = partNumberKey(modelNumber(row));
+      return number === key ? 2 : key.length >= 4 && number.startsWith(key) ? 1 : 0;
+    };
+    return rank(b) - rank(a);
+  }).slice(0, 4);
   const ranked = [...partRows].sort((a, b) =>
     Number(b.key === key) - Number(a.key === key) ||
     Number(verified[b.key]?.queryKey === key) - Number(verified[a.key]?.queryKey === key)
   );
   const exactPart = ranked.some(p => p.key === key);
   const exactModel = modelRows.some(m => partNumberKey(modelNumber(m)) === key);
+  const modelPrefix = key.length >= 4 && /[0-9]/.test(key) &&
+    modelRows.some(m => partNumberKey(modelNumber(m)).startsWith(key));
+  const modelsFirst = exactModel || (!exactPart && modelPrefix);
   const showHeaders = ranked.length > 0 && modelRows.length > 0;
   const hasRows = ranked.length > 0 || modelRows.length > 0 || completions.length > 0;
 
@@ -217,7 +226,7 @@ export default function SearchOverlay() {
   </section>;
 
   const modelList = modelRows.length > 0 && <section>
-    {showHeaders && <h3 className="px-3 pt-2 text-xs font-semibold text-slate-500">Models</h3>}
+    <h3 className="px-3 pt-2 text-xs font-semibold text-slate-500">Appliance models</h3>
     {modelRows.map(row => {
       const model = modelNumber(row);
       const info = [row.brand, row.appliance_type].filter(Boolean).join(" · ");
@@ -241,7 +250,7 @@ export default function SearchOverlay() {
     </div>
     {open && <div ref={results} className="absolute inset-x-0 top-full z-[100] mt-1 max-h-[min(24rem,44dvh)] w-full max-w-[44rem] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
       {hasRows ? <>
-        {exactModel && !exactPart ? <>{modelList}{partList}</> : <>{partList}{modelList}</>}
+        {modelsFirst ? <>{modelList}{partList}</> : <>{partList}{modelList}</>}
         {completions.length > 0 && <section>
           <h3 className="px-3 pt-2 text-xs font-semibold text-slate-500">Possible part numbers</h3>
           {completions.slice(0, 4).map(value => <button key={value} type="button" data-result

@@ -34,13 +34,35 @@ function pause(ms: number, signal: AbortSignal) {
 /** Independent local identity and commercial lanes; nothing waits on a seller to render. */
 export async function searchAPG(query: string, base: string, signal: AbortSignal, emit: (event: SearchEvent) => void) {
   const send = (event: SearchEvent) => { if (!signal.aborted) emit(event); };
-  const read = async (path: string) => {
-    const response = await fetch(`${base}${path}?q=${encodeURIComponent(query)}`, {
+  const read = async (path: string, origin = base) => {
+    const response = await fetch(`${origin}${path}?q=${encodeURIComponent(query)}`, {
       cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     });
     if (!response.ok) throw new Error(`Search returned ${response.status}`);
     return response.json();
   };
+  const modelSets: Record<string, Record<string, any>[]> = {};
+  const sendModels = (source: string, rows: Record<string, any>[]) => {
+    modelSets[source] = rows;
+    const byNumber = new Map<string, Record<string, any>>();
+    for (const row of [...(modelSets.catalog || []), ...(modelSets.upstream || [])]) {
+      const key = partNumberKey(row.model_number || row.model || row.number);
+      if (key) byNumber.set(key, { ...byNumber.get(key), ...row });
+    }
+    send({ type: "models", rows: [...byNumber.values()] });
+  };
+  const modelsFromCatalog = async () => {
+    if (partNumberKey(query).length < 4 || !/[0-9]/.test(query)) return false;
+    try {
+      const data = await read("/api/search-models", "");
+      if (!Array.isArray(data.models) || !data.models.length) return false;
+      sendModels("catalog", data.models);
+      const exact = data.models.some((row: Record<string, any>) => partNumberKey(row.model_number) === partNumberKey(query));
+      if (exact) send({ type: "phase", phase: "found" });
+      return exact;
+    } catch { return false; }
+  };
+  const modelCatalog = modelsFromCatalog();
   const identifier = plausibleIdentifier(query);
   send({ type: "phase", phase: identifier ? "local" : "browse" });
   // Bounded same-origin fallback for a complete part-like identifier. A
@@ -79,7 +101,7 @@ export async function searchAPG(query: string, base: string, signal: AbortSignal
     try {
       let result = await read("/api/search-identity");
       if (result.status === "miss") {
-        if (await catalog || signal.aborted) return;
+        if (await catalog || await modelCatalog || signal.aborted) return;
         send({ type: "phase", phase: "internet" });
         // Avoid external work for intermediate keystrokes. Cleanup aborts this delay.
         await pause(600, signal);
@@ -93,9 +115,9 @@ export async function searchAPG(query: string, base: string, signal: AbortSignal
       if (result.status === "found" && result.identity) {
         send({ type: "identity", identity: result.identity });
         send({ type: "phase", phase: "found" });
-      } else if (!(await catalog)) send({ type: "phase", phase: "unverified" });
+      } else if (!(await catalog) && !(await modelCatalog)) send({ type: "phase", phase: "unverified" });
     } catch {
-      if (!(await catalog) && !signal.aborted) send({ type: "phase", phase: "error" });
+      if (!(await catalog) && !(await modelCatalog) && !signal.aborted) send({ type: "phase", phase: "error" });
     }
   };
   const secondary = async (type: "models" | "parts" | "refurb" | "completions", path: string) => {
@@ -104,11 +126,12 @@ export async function searchAPG(query: string, base: string, signal: AbortSignal
       const rows = type === "models" ? (Array.isArray(data) ? data : [...(data.with_priced_parts || []), ...(data.without_priced_parts || []), ...(data.refurb_only_models || [])])
         : type === "completions" ? [...new Set<string>((Array.isArray(data) ? data : data.matches || []).filter((s: string) => s.length > query.length && s.toLowerCase().startsWith(query.toLowerCase())))]
         : Array.isArray(data) ? data : [];
-      send({ type, rows });
+      if (type === "models") sendModels("upstream", rows as Record<string, any>[]);
+      else send({ type, rows });
     } catch { /* A secondary error never clears a primary identity or another lane. */ }
   };
   // allSettled controls lifecycle only; every lane publishes as soon as it finishes.
-  await Promise.allSettled([catalog, primary(), secondary("models", "/api/suggest"),
+  await Promise.allSettled([catalog, modelCatalog, primary(), secondary("models", "/api/suggest"),
     secondary("parts", "/api/suggest/parts"), secondary("refurb", "/api/suggest/refurb"),
     ...(/^[a-z0-9-]+$/i.test(query) ? [secondary("completions", "/api/suggest/part-completions")] : [])]);
 }
