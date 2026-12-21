@@ -221,12 +221,15 @@ export default function SearchOverlay() {
         className={rowStyle + " group flex items-center gap-3 rounded-none border-b border-slate-100 last:border-b-0 " + (preferRefurb ? "bg-[#f2f8ff]" : "bg-white")}>
         <PartThumbnail url={image} />
         <span className="min-w-0 flex-1">
+          {isReplacement && <span className="mb-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-900">
+            Replacement part — different MPN
+          </span>}
           <span className="block break-words font-semibold leading-snug text-slate-900 group-hover:text-blue-800">{title}</span>
-          {(isExact || isReplacement) && <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${isExact ? "bg-blue-50 text-blue-900" : "bg-emerald-50 text-emerald-900"}`}>
-            {isExact ? "Exact part number match" : "Verified replacement"}
+          {isExact && <span className="mt-1 inline-block rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-900">
+            Exact part number match
           </span>}
           {isReplacement && <span className="mt-1 block text-xs leading-snug text-slate-700">
-            Part <strong>{part.mpn}</strong> can be used in place of <strong>{search}</strong>.
+            Listed as a replacement for <strong>{search}</strong>. Confirm fit with your model number.
           </span>}
           {condition && <span className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-slate-600">
             <span>{condition}</span>
