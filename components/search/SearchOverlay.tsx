@@ -222,14 +222,14 @@ export default function SearchOverlay() {
         <PartThumbnail url={image} />
         <span className="min-w-0 flex-1">
           {isReplacement && <span className="mb-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-900">
-            Replacement part — different MPN
+            This part replaces part number {search}
           </span>}
           <span className="block break-words font-semibold leading-snug text-slate-900 group-hover:text-blue-800">{title}</span>
           {isExact && <span className="mt-1 inline-block rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-900">
             Exact part number match
           </span>}
           {isReplacement && <span className="mt-1 block text-xs leading-snug text-slate-700">
-            Listed as a replacement for <strong>{search}</strong>. Confirm fit with your model number.
+            Confirm fit with your model number.
           </span>}
           {condition && <span className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-slate-600">
             <span>{condition}</span>
