@@ -1,3 +1,4 @@
+import { canonicalCatalogPath } from "@/lib/seo/catalogSitemap";
 import { shoppingOfferImage } from "@/lib/shopping-offer-image";
 import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
@@ -120,7 +121,9 @@ export async function generateProductMetadata(kind: Kind, slugRaw: string, offer
   const fallbackMpn = decodeURIComponent(slugRaw || "").trim();
   const mpn = clean(row?.mpn) || fallbackMpn;
   const encodedMpn = encodeURIComponent(mpn);
-  const path = kind === "offers" ? `/offers/${normMpn(mpn)}${offer ? `?offer=${encodeURIComponent(offer)}` : ""}` : `/parts/${encodedMpn}`;
+  const path = kind === "offers"
+    ? canonicalCatalogPath("offers", { mpn, mpn_norm: row?.mpn_norm || normMpn(mpn) }) || "/offers"
+    : `/parts/${encodedMpn}`;
   const canonicalUrl = `${SITE_URL.replace(/\/+$/, "")}${path}`;
 
   if (!row) {

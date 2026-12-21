@@ -1,4 +1,5 @@
 import { includesPartNumber, partNumberKey, plausibleIdentifier } from "@/lib/apg-search";
+import { canonicalCatalogPath } from "@/lib/seo/catalogSitemap";
 import { shoppingOfferImage } from "@/lib/shopping-offer-image";
 import { oemAvailability } from "@/lib/oem-availability";
 import { notFound } from "next/navigation";
@@ -408,14 +409,20 @@ export default async function ProductPageServer(props: { kind: Kind; slug: strin
 
   const schemaMpn = vm?.mpn || vm?.part_number || "";
   const detailPath = vm?.is_refurb
-    ? `/offers/${primary.mpn_norm}?offer=${encodeURIComponent(String(primary.source === "offers" ? primary.row.listing_id : ""))}`
+    ? canonicalCatalogPath("offers", { mpn: schemaMpn, mpn_norm: primary.mpn_norm }) || "/offers"
     : `/parts/${encodeURIComponent(schemaMpn)}`;
 
   const canonicalUrl = `${SITE_URL.replace(/\/+$/, "")}${detailPath}`;
 
+  // A selected listing keeps its purchase URL, while Product identity is shared by the MPN.
+  const purchaseUrl = primary.source === "offers" && props.offer
+    ? `${canonicalUrl}?offer=${encodeURIComponent(props.offer)}`
+    : canonicalUrl;
+
   const productSchema = {
   "@context": "https://schema.org",
   "@type": "Product",
+  url: canonicalUrl,
 
   name:
     vm.title_display ||
@@ -438,7 +445,7 @@ export default async function ProductPageServer(props: { kind: Kind; slug: strin
 
   offers: {
     "@type": "Offer",
-    url: canonicalUrl,
+    url: purchaseUrl,
     priceCurrency: "USD",
     price: vm.price ?? "0",
 
