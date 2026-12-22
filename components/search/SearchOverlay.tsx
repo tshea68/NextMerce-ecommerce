@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { ImageOff, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { searchAPG, identityTitle, plausibleIdentifier, partNumberKey, type SearchIdentity, type SearchPhase } from "@/lib/apg-search";
-import { makePartTitle } from "@/lib/PartsTitle";
+import { searchAPG, plausibleIdentifier, partNumberKey, type SearchIdentity, type SearchPhase } from "@/lib/apg-search";
+import { makeSearchPartTitle } from "@/lib/PartsTitle";
 
-type ReplacementDetail = { queryKey: string; title?: string | null; image_url?: string | null };
+type ReplacementDetail = { queryKey: string; title?: string | null; image_url?: string | null;
+  brand?: string | null; appliance_type?: string | null; specific_part_type?: string | null;
+  canonical_part_type?: string | null; part_type?: string | null; };
 type Row = Record<string, any>;
 type Part = { mpn: string; key: string; identity?: SearchIdentity; newPart?: Row; refurb?: Row };
 
@@ -36,7 +38,7 @@ function buildParts(search: string, identity: SearchIdentity | null, catalog: Ro
   newParts.forEach(row => add(row, "newPart"));
   refurb.forEach(row => add(row, "refurb"));
   const key = partNumberKey(search);
-  return [...parts.values()].sort((a, b) => Number(b.key === key) - Number(a.key === key)).slice(0, 5);
+  return [...parts.values()].sort((a, b) => Number(b.key === key) - Number(a.key === key)).slice(0, 10);
 }
 
 function isRefurbInStock(row?: Row) {
@@ -57,6 +59,7 @@ function PartThumbnail({ url }: { url?: string | null }) {
 export default function SearchOverlay() {
   const [active, setActive] = useState(false);
   const [query, setQuery] = useState("");
+  const [more, setMore] = useState({ parts: false, models: false });
   const [identity, setIdentity] = useState<SearchIdentity | null>(null);
   const [phase, setPhase] = useState<SearchPhase>("browse");
   const [loading, setLoading] = useState(false);
@@ -74,7 +77,7 @@ export default function SearchOverlay() {
   const key = partNumberKey(search);
   const resetResults = () => {
     setIdentity(null); setModels([]); setParts([]); setRefurb([]); setCatalog([]);
-    setCompletions([]); setPhase("browse"); setVerified({});
+    setCompletions([]); setPhase("browse"); setVerified({}); setMore({ parts: false, models: false });
   };
 
   useEffect(() => {
@@ -105,7 +108,7 @@ export default function SearchOverlay() {
 
   const partRows = useMemo(() => buildParts(search, identity, catalog, parts, refurb), [search, identity, catalog, parts, refurb]);
   const candidates = plausibleIdentifier(search) && identity?.kind !== "model"
-    ? partRows.filter(row => row.key !== key).map(row => row.key).join(",")
+    ? partRows.filter(row => row.key !== key).slice(0, 9).map(row => row.key).join(",")
     : "";
   useEffect(() => {
     if (!open || !candidates) return;
@@ -121,9 +124,8 @@ export default function SearchOverlay() {
         setVerified(prev => ({
           ...prev,
           ...Object.fromEntries(data.replacements.map((candidate: string) => [candidate, {
+            ...data.details?.[candidate],
             queryKey: key,
-            title: data.details?.[candidate]?.title,
-            image_url: data.details?.[candidate]?.image_url,
           }])),
         }));
       }).catch(() => { /* Do not claim a replacement without evidence. */ });
@@ -140,7 +142,7 @@ export default function SearchOverlay() {
       return number === key ? 2 : key.length >= 4 && number.startsWith(key) ? 1 : 0;
     };
     return rank(b) - rank(a);
-  }).slice(0, 4);
+  }).slice(0, 10);
   const ranked = [...partRows].sort((a, b) =>
     Number(b.key === key) - Number(a.key === key) ||
     Number(verified[b.key]?.queryKey === key) - Number(verified[a.key]?.queryKey === key)
@@ -150,8 +152,11 @@ export default function SearchOverlay() {
   const modelPrefix = key.length >= 4 && /[0-9]/.test(key) &&
     modelRows.some(m => partNumberKey(modelNumber(m)).startsWith(key));
   const modelsFirst = exactModel || (!exactPart && modelPrefix);
-  const showHeaders = ranked.length > 0 && modelRows.length > 0;
-  const hasRows = ranked.length > 0 || modelRows.length > 0 || completions.length > 0;
+  const completionRows = exactPart || exactModel || modelPrefix ? [] : completions
+    .filter(value => !ranked.some(part => part.key === partNumberKey(value))).slice(0, 4);
+  const hasRows = ranked.length > 0 || modelRows.length > 0 || completionRows.length > 0;
+  const sectionClass = "overflow-hidden rounded-lg border border-slate-200 bg-white";
+  const headingClass = "border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700";
 
   function change(value: string) {
     if (value.trim() !== search) {
@@ -184,9 +189,15 @@ export default function SearchOverlay() {
     }
   }
 
-  const partList = ranked.length > 0 && <section>
-    {showHeaders && <h3 className="px-3 pt-2 text-xs font-semibold text-slate-500">Parts</h3>}
-    {ranked.map(part => {
+  const moreButton = (section: "models" | "parts", count: number) => <button type="button" data-result
+    onClick={() => setMore(prev => ({ ...prev, [section]: !prev[section] }))} aria-expanded={more[section]}
+    className={rowStyle + " w-full border-t border-slate-100 text-left text-xs font-semibold text-blue-800"}>
+    {more[section] ? `Show fewer ${section}` : `Show ${count - 3} more ${section}`}
+  </button>;
+
+  const partList = ranked.length > 0 && <section className={sectionClass}>
+    <h3 className={headingClass}>Parts</h3>
+    {ranked.slice(0, more.parts ? undefined : 3).map(part => {
       const replacement = verified[part.key];
       const isReplacement = part.key !== key && replacement?.queryKey === key;
       const isExact = part.key === key;
@@ -194,8 +205,9 @@ export default function SearchOverlay() {
       const condition = preferRefurb ? "Refurbished OEM" : part.newPart && Number(part.newPart.price) > 0 ? "New OEM" : "";
       const source = preferRefurb ? part.refurb : part.newPart;
       const amount = Number(source?.price ?? source?.sale_price ?? source?.current_price);
-      const title = source?.title_display || (isReplacement && replacement.title) || source?.title ||
-        (source && makePartTitle(source, part.mpn)) || (part.identity && identityTitle(part.identity)) || part.mpn;
+      const title = makeSearchPartTitle(part.mpn, [
+        isReplacement ? replacement : undefined, part.newPart, part.refurb, part.identity,
+      ]);
       const image = source?.image_url || source?.image || source?.picture ||
         (isReplacement && replacement.image_url) || part.identity?.image_url;
       const inStock = preferRefurb ? isRefurbInStock(source) : source?.in_stock === true && !source?.is_nla;
@@ -205,15 +217,19 @@ export default function SearchOverlay() {
         ? sourceUrl
         : `/${preferRefurb ? "offers" : "parts"}/${encodeURIComponent(part.mpn)}${suffix}`;
       return <Link key={part.key} data-result href={href}
-        onClick={() => setActive(false)} className={rowStyle + " group flex items-center gap-3 border-b border-slate-100 last:border-b-0"}>
+        onClick={() => setActive(false)} data-condition={preferRefurb ? "refurbished" : condition ? "new" : undefined}
+        className={rowStyle + " group flex items-center gap-3 rounded-none border-b border-slate-100 last:border-b-0 " + (preferRefurb ? "bg-[#f2f8ff]" : "bg-white")}>
         <PartThumbnail url={image} />
         <span className="min-w-0 flex-1">
+          {isReplacement && <span className="mb-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-900">
+            This part replaces part number {search}
+          </span>}
           <span className="block break-words font-semibold leading-snug text-slate-900 group-hover:text-blue-800">{title}</span>
-          {(isExact || isReplacement) && <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${isExact ? "bg-blue-50 text-blue-900" : "bg-emerald-50 text-emerald-900"}`}>
-            {isExact ? "Exact part number match" : "Verified replacement"}
+          {isExact && <span className="mt-1 inline-block rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-900">
+            Exact part number match
           </span>}
           {isReplacement && <span className="mt-1 block text-xs leading-snug text-slate-700">
-            Part <strong>{part.mpn}</strong> can be used in place of <strong>{search}</strong>.
+            Confirm fit with your model number.
           </span>}
           {condition && <span className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-slate-600">
             <span>{condition}</span>
@@ -223,19 +239,24 @@ export default function SearchOverlay() {
         </span>
       </Link>;
     })}
+    {ranked.length > 3 && moreButton("parts", ranked.length)}
   </section>;
 
-  const modelList = modelRows.length > 0 && <section>
-    <h3 className="px-3 pt-2 text-xs font-semibold text-slate-500">Appliance models</h3>
-    {modelRows.map(row => {
+  const modelList = modelRows.length > 0 && <section className={sectionClass}>
+    <h3 className={headingClass}>Appliance models</h3>
+    {modelRows.slice(0, more.models ? undefined : 3).map(row => {
       const model = modelNumber(row);
       const info = [row.brand, row.appliance_type].filter(Boolean).join(" · ");
       return <Link key={model} data-result href={`/model?model=${encodeURIComponent(model)}`}
-        onClick={() => setActive(false)} className={rowStyle}>
-        <span className="font-semibold">{model}</span>
-        {info && <span className="ml-2 text-xs text-slate-600">{info}</span>}
+        onClick={() => setActive(false)} className={rowStyle + " flex items-center justify-between gap-3 rounded-none border-b border-slate-100 last:border-b-0"}>
+        <span className="min-w-0">
+          <span className="block break-words font-semibold">{model}</span>
+          {info && <span className="block text-xs text-slate-600">{info}</span>}
+        </span>
+        <span className="shrink-0 text-xs font-semibold text-blue-800">View parts →</span>
       </Link>;
     })}
+    {modelRows.length > 3 && moreButton("models", modelRows.length)}
   </section>;
 
   return <div ref={root} onKeyDown={navigate}
@@ -248,16 +269,16 @@ export default function SearchOverlay() {
         onChange={e => change(e.target.value)} placeholder="Search by part or model number"
         className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-slate-500" />
     </div>
-    {open && <div ref={results} className="absolute inset-x-0 top-full z-[100] mt-1 max-h-[min(24rem,44dvh)] w-full max-w-[44rem] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-      {hasRows ? <>
+    {open && <div ref={results} className="absolute inset-x-0 top-full z-[100] mt-1 max-h-[min(31rem,53dvh)] w-full max-w-[44rem] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+      {hasRows ? <div className="space-y-1.5">
         {modelsFirst ? <>{modelList}{partList}</> : <>{partList}{modelList}</>}
-        {completions.length > 0 && <section>
+        {completionRows.length > 0 && <section className={sectionClass}>
           <h3 className="px-3 pt-2 text-xs font-semibold text-slate-500">Possible part numbers</h3>
-          {completions.slice(0, 4).map(value => <button key={value} type="button" data-result
+          {completionRows.map(value => <button key={value} type="button" data-result
             onClick={() => { change(value); input.current?.focus(); }}
             className={rowStyle + " w-full text-left font-semibold"}>{value}</button>)}
         </section>}
-      </> : <p role="status" className="px-3 py-2 text-sm text-slate-600">
+      </div> : <p role="status" className="px-3 py-2 text-sm text-slate-600">
         {phase === "internet" ? "Checking additional sources…" : loading ? "Searching…" :
           phase === "error" ? "Search is temporarily unavailable." : "No matching parts or models."}
       </p>}

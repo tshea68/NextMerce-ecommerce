@@ -585,11 +585,14 @@ export default function ProductPageClient({ vm }: { vm: ProductVM }) {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 w-full">
                 <div className="rounded-2xl border border-blue-900 bg-blue-900 px-4 py-3 text-white shadow-sm">
+                  {vm.replaces_requested_mpn && (
+                    <p className="mb-1 text-xs font-semibold text-blue-50">This part replaces part number <strong>{vm.replaces_requested_mpn}</strong></p>
+                  )}
                   <h1 className="max-w-4xl text-base font-extrabold leading-snug tracking-tight sm:text-lg">
                     {conditionLabel}: <span className="font-bold">{title}</span>
                   </h1>
                   {vm.replaces_requested_mpn && (
-                    <p className="mt-1 text-sm text-blue-50">Verified replacement: <strong>{mpn}</strong> can be used in place of <strong>{vm.replaces_requested_mpn}</strong>.</p>
+                    <p className="mt-1 text-sm text-blue-50">Confirm fit with your model number.</p>
                   )}
 
                   <div className="mt-1.5 text-xs font-medium leading-5 text-white/85">
